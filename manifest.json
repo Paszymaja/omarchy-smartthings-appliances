@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.paszymaja.smartthings-appliances",
+  "name": "SmartThings Appliances",
+  "version": "0.1.0",
+  "author": "Paszymaja",
+  "license": "MIT",
+  "description": "SmartThings at a glance: which appliances are running, what phase they are in and when they finish.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "SmartThings Appliances",
+    "description": "Washer, dryer, dishwasher and fridge status from the SmartThings CLI, with time remaining for running cycles.",
+    "category": "Status",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "refreshIntervalSec": 60,
+      "pollInBackground": true,
+      "showRemaining": false,
+      "cliPath": "smartthings"
+    },
+    "schema": [
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 15,
+        "max": 3600,
+        "step": 5,
+        "defaultValue": 60
+      },
+      {
+        "key": "pollInBackground",
+        "type": "boolean",
+        "label": "Poll while the panel is closed (keeps the running dot current)",
+        "defaultValue": true
+      },
+      {
+        "key": "showRemaining",
+        "type": "boolean",
+        "label": "Show the soonest finishing time next to the icon",
+        "defaultValue": false
+      },
+      {
+        "key": "cliPath",
+        "type": "string",
+        "label": "SmartThings CLI command",
+        "defaultValue": "smartthings"
+      }
+    ]
+  }
+}
