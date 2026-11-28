@@ -129,6 +129,8 @@ QtObject {
     onTriggered: {
       if (!proc.running) return
       proc.timedOut = true
+      // Report it now rather than relying on `exited` after a forced stop.
+      root.fail("timeout", "")
       proc.running = false
     }
   }

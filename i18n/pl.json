@@ -47,5 +47,8 @@
   "error.auth": "Brak logowania. Uruchom „smartthings devices” w terminalu, aby się zalogować.",
   "error.failed": "Brak połączenia ze SmartThings. Pokazuję ostatni znany stan.",
   "error.parse": "Nieoczekiwana odpowiedź z SmartThings CLI.",
-  "error.timeout": "SmartThings CLI nie odpowiedziało na czas. Jeśli logowanie wygasło, uruchom „smartthings devices” w terminalu."
+  "error.timeout": "SmartThings CLI nie odpowiedziało na czas. Jeśli logowanie wygasło, uruchom „smartthings devices” w terminalu.",
+  "job.dishwasher.wash": "Mycie",
+  "job.dishwasher.rinse": "Płukanie",
+  "title": "SmartThings"
 }

@@ -24,12 +24,8 @@ TVs), see [omarchy-smartthings](https://github.com/artur-hash/omarchy-smartthing
 
 - Omarchy 4 (Quattro)
 - Node.js and the [SmartThings CLI](https://developer.smartthings.com/docs/sdks/cli),
-  logged in to your account:
-
-  ```bash
-  npm install -g @smartthings/cli
-  smartthings devices   # opens a browser to log in the first time
-  ```
+  installed by following its own instructions and logged in to your account.
+  Running `smartthings devices` once in a terminal opens a browser to log in.
 
 The plugin never installs anything and never starts a login. It runs the CLI
 you already have, using the login the CLI already holds.
@@ -53,8 +49,8 @@ omarchy plugin remove io.github.paszymaja.smartthings-appliances
 ```
 
 This removes the plugin and its bar entry. The SmartThings CLI and its login
-are left alone. To remove those too, run `npm uninstall -g @smartthings/cli`
-and delete `~/.local/share/@smartthings/cli`.
+are left alone. To remove those too, uninstall the CLI the way you installed
+it and delete `~/.config/@smartthings/cli` and `~/.local/share/@smartthings/cli`.
 
 ## Settings
 
@@ -65,7 +61,7 @@ shell's widget settings:
 |---|---|---|
 | `refreshIntervalSec` | `60` | How often to poll, 15–3600 seconds. Drops to 30 s while the panel is open and something is running. |
 | `pollInBackground` | `true` | Poll while the panel is closed, so the running dot stays current. With `false` it only refreshes when you open it. |
-| `showRemaining` | `false` | Show the soonest finishing time (e.g. `32m`) next to the icon. |
+| `showRemaining` | `false` | Show the soonest finishing time (e.g. `32m`) next to the icon. Horizontal bars only. |
 | `cliPath` | `"smartthings"` | Command used to run the SmartThings CLI. |
 
 ## What it runs

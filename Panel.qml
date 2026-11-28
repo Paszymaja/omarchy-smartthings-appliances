@@ -61,7 +61,9 @@ Panel {
 
   function jobText(device) {
     if (!device.job) return stateText(device)
-    return strings.t("job." + device.job, Model.humanize(device.job))
+    // A kind-specific wording wins, so a dishwasher's "wash" can differ from a washer's.
+    var generic = strings.t("job." + device.job, Model.humanize(device.job))
+    return strings.t("job." + device.kind + "." + device.job, generic)
   }
 
   function tempText(t) {
