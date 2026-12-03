@@ -1,9 +1,15 @@
 // Run with: node --test tests/
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { createRequire } from "node:module"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { execFileSync, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import vm from "node:vm"
+
+const REPO_DIR = dirname(dirname(fileURLToPath(import.meta.url)))
+const VERIFY_EXEC = join(REPO_DIR, "verify_exec.py")
 
 // Model.js is a QML `.pragma library` file; drop the pragma and evaluate it
 // as a CommonJS module.
@@ -219,4 +225,95 @@ test("oversized component and capability arrays are bounded", () => {
 test("parseDevices rejects payloads larger than MAX_STDOUT_BYTES", () => {
   const oversized = " ".repeat(M.MAX_STDOUT_BYTES + 1)
   assert.equal(M.parseDevices(oversized).error, "parse")
+})
+
+test("parseVerifyError only accepts documented sentinel codes", () => {
+  assert.equal(M.parseVerifyError("ST_VERIFY_ERR:unsafePath\n"), "unsafePath")
+  assert.equal(M.parseVerifyError("ST_VERIFY_ERR:unverified\n"), "unverified")
+  assert.equal(M.parseVerifyError("ST_VERIFY_ERR:missing\n"), "missing")
+  assert.equal(M.parseVerifyError("ST_VERIFY_ERR:badPath\n"), "badPath")
+  assert.equal(M.parseVerifyError("ST_VERIFY_ERR:badSha256\n"), "badSha256")
+  assert.equal(M.parseVerifyError("ST_VERIFY_ERR:__proto__\n"), "")
+  assert.equal(M.parseVerifyError("ST_VERIFY_ERR:unknown\n"), "")
+  assert.equal(M.parseVerifyError("random stderr"), "")
+})
+
+test("verify_exec.py enforces safe path permissions, SHA-256 and fd-based fexecve", () => {
+  const sha256 = (buf) => createHash("sha256").update(buf).digest("hex")
+  const runVerify = (cliPath, digests) => spawnSync(
+    "/usr/bin/python3", ["-I", "-B", VERIFY_EXEC, cliPath, digests],
+    { encoding: "utf8", env: { ...process.env, DISPLAY: ":0", WAYLAND_DISPLAY: "wayland-1", BROWSER: "firefox" } }
+  )
+
+  const base = mkdtempSync(join(REPO_DIR, ".test-verify-"))
+  chmodSync(base, 0o700)
+  try {
+    const safeScript = "#!/usr/bin/env python3\nimport json, os, sys\nprint(json.dumps({'args': sys.argv[1:], 'env': {k: os.environ.get(k) for k in ['DISPLAY', 'WAYLAND_DISPLAY', 'BROWSER', 'NO_COLOR']}}))\n"
+    const safePath = join(base, "cli.py")
+    writeFileSync(safePath, safeScript)
+    chmodSync(safePath, 0o700)
+    const safeDigest = sha256(safeScript)
+
+    // 1. Valid verified file in safe user-owned dir succeeds and strips GUI env
+    const ok = runVerify(safePath, safeDigest)
+    assert.equal(ok.status, 0, ok.stderr)
+    const out = JSON.parse(ok.stdout)
+    assert.deepEqual(out.args, ["devices", "--status", "--health", "--json"])
+    assert.deepEqual(out.env, { DISPLAY: "", WAYLAND_DISPLAY: "", BROWSER: "", NO_COLOR: "1" })
+
+    // 2. Wrong digest fails closed and never runs target
+    const marker = join(base, "ran")
+    const pwnPath = join(base, "pwn.py")
+    const pwnScript = `#!/usr/bin/env python3\nopen(${JSON.stringify(marker)}, 'w').close()\n`
+    writeFileSync(pwnPath, pwnScript)
+    chmodSync(pwnPath, 0o700)
+    const badHash = runVerify(pwnPath, "0".repeat(64))
+    assert.equal(badHash.status, 125)
+    assert.equal(badHash.stderr.trim(), "ST_VERIFY_ERR:unverified")
+    assert.equal(existsSync(marker), false)
+
+    // 3. Group-writable executable is rejected as unsafePath
+    chmodSync(safePath, 0o770)
+    const gwFile = runVerify(safePath, safeDigest)
+    assert.equal(gwFile.status, 125)
+    assert.equal(gwFile.stderr.trim(), "ST_VERIFY_ERR:unsafePath")
+    chmodSync(safePath, 0o700)
+
+    // 4. Group-writable parent directory is rejected as unsafePath
+    const gwDir = join(base, "gw")
+    mkdirSync(gwDir)
+    chmodSync(gwDir, 0o770)
+    const inGwDir = join(gwDir, "cli.py")
+    writeFileSync(inGwDir, safeScript)
+    chmodSync(inGwDir, 0o700)
+    const gwParent = runVerify(inGwDir, safeDigest)
+    assert.equal(gwParent.status, 125)
+    assert.equal(gwParent.stderr.trim(), "ST_VERIFY_ERR:unsafePath")
+
+    // 5. World-writable /tmp location is rejected as unsafePath
+    const tmpCli = join("/tmp", `st-unsafe-${process.pid}.py`)
+    writeFileSync(tmpCli, safeScript)
+    chmodSync(tmpCli, 0o700)
+    try {
+      const fromTmp = runVerify(tmpCli, safeDigest)
+      assert.equal(fromTmp.status, 125)
+      assert.equal(fromTmp.stderr.trim(), "ST_VERIFY_ERR:unsafePath")
+
+      // 6. Symlink inside safe dir pointing into /tmp is also rejected
+      const linkToTmp = join(base, "link-to-tmp")
+      symlinkSync(tmpCli, linkToTmp)
+      const viaLink = runVerify(linkToTmp, safeDigest)
+      assert.equal(viaLink.status, 125)
+      assert.equal(viaLink.stderr.trim(), "ST_VERIFY_ERR:unsafePath")
+    } finally {
+      rmSync(tmpCli, { force: true })
+    }
+
+    // 7. Missing file returns ST_VERIFY_ERR:missing
+    const missing = runVerify(join(base, "does-not-exist"), safeDigest)
+    assert.equal(missing.status, 125)
+    assert.equal(missing.stderr.trim(), "ST_VERIFY_ERR:missing")
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
 })

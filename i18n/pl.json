@@ -46,6 +46,7 @@
   "error.missing": "Nie znaleziono SmartThings CLI 3.0.1 w cliPath. Wykonaj ręczną konfigurację z README.md.",
   "error.badPath": "Nieprawidłowy cliPath. Ustaw ścieżkę bezwzględną lub ~/.local/bin/smartthings.",
   "error.badSha256": "Nieprawidłowy cliSha256. Podaj 64-znakowy skrót SHA-256 lub zostaw puste.",
+  "error.unsafePath": "Ścieżka SmartThings CLI lub katalog nadrzędny należy do innego konta albo pozwala mu na zapis.",
   "error.unverified": "SmartThings CLI nie przeszło weryfikacji SHA-256. Zainstaluj przypięte wydanie 3.0.1 lub ustaw cliSha256.",
   "error.overflow": "Wyjście SmartThings CLI przekroczyło limit bezpieczeństwa i zostało przerwane.",
   "error.auth": "Brak logowania. Uruchom „~/.local/bin/smartthings devices” w terminalu, aby się zalogować.",

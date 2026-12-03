@@ -45,6 +45,7 @@
   "error.missing": "SmartThings CLI 3.0.1 not found at cliPath. Follow the manual setup in README.md.",
   "error.badPath": "Invalid cliPath. Set an absolute path or ~/.local/bin/smartthings.",
   "error.badSha256": "Invalid cliSha256. Use a 64-character hex SHA-256 digest or leave it empty.",
+  "error.unsafePath": "SmartThings CLI path or a parent directory is writable or owned by another account.",
   "error.unverified": "SmartThings CLI failed SHA-256 verification. Install pinned release 3.0.1 or set cliSha256.",
   "error.overflow": "SmartThings CLI output exceeded the safety limit and was stopped.",
   "error.auth": "Not logged in. Run “~/.local/bin/smartthings devices” in a terminal to log in.",

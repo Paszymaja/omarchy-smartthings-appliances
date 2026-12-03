@@ -148,6 +148,21 @@ function verifySha256(raw, allowedDigests) {
   return false
 }
 
+var VERIFY_ERRORS = {
+  missing: true,
+  badPath: true,
+  badSha256: true,
+  unsafePath: true,
+  unverified: true
+}
+
+function parseVerifyError(stderrText) {
+  if (typeof stderrText !== "string") return ""
+  var line = stderrText.split(/\r?\n/)[0] || ""
+  var m = /^ST_VERIFY_ERR:([A-Za-z0-9]+)$/.exec(line.trim())
+  return m && hasOwn(VERIFY_ERRORS, m[1]) ? m[1] : ""
+}
+
 function findComponent(device, id) {
   var comps = device && Array.isArray(device.components) ? device.components : []
   var limit = Math.min(comps.length, MAX_COMPONENTS)
@@ -403,6 +418,7 @@ if (typeof module !== "undefined") {
     finishMs: finishMs, nextFinish: nextFinish, sortDevices: sortDevices, activeDevices: activeDevices,
     humanize: humanize, cleanText: cleanText, isSafeKey: isSafeKey,
     resolveCliPath: resolveCliPath, allowedCliDigests: allowedCliDigests,
-    parseSha256Output: parseSha256Output, verifySha256: verifySha256
+    parseSha256Output: parseSha256Output, verifySha256: verifySha256,
+    parseVerifyError: parseVerifyError
   }
 }

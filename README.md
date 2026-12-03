@@ -27,7 +27,7 @@ It never installs anything, never starts a login flow, and refuses to execute
 any CLI binary that fails SHA-256 verification.
 
 - Omarchy 4 (Quattro)
-- `sha256sum` (from GNU `coreutils`, included on Omarchy)
+- `python3` (`/usr/bin/python3`, standard library only, included on Omarchy)
 - Pinned external dependency: **SmartThings CLI `3.0.1`**
   - Upstream repository: `https://github.com/SmartThingsCommunity/smartthings-cli`
   - Release tag: [`@smartthings/cli@3.0.1`](https://github.com/SmartThingsCommunity/smartthings-cli/releases/tag/%40smartthings/cli%403.0.1)
@@ -73,14 +73,15 @@ git clone https://github.com/SmartThingsCommunity/smartthings-cli.git \
   && cd smartthings-cli \
   && git checkout --detach 27581cf266026bfa3dc6fd2ef0fe40db13a875e8 \
   && npm ci \
-  && npm run build
+  && npm run build \
+  && npm run package
 ```
 
-Then compute the SHA-256 of the built entry file (`sha256sum dist/src/run.js`)
-and set both `cliPath` (absolute path to `dist/src/run.js`) and `cliSha256` in
-widget settings. Note that unlike the single-file standalone binary in Option A,
-hashing `dist/src/run.js` only covers the entry script and not files under
-`node_modules/`.
+Then install the packaged standalone binary (for example
+`dist_bin/linux-x64/smartthings`) into a user-owned, non-group/world-writable
+directory such as `~/.local/bin/smartthings`, compute its digest with
+`sha256sum ~/.local/bin/smartthings`, and set `cliSha256` (and `cliPath` if
+stored elsewhere) in widget settings.
 
 ### Step 2: Log in once manually
 
@@ -124,24 +125,33 @@ shell's widget settings:
 | `refreshIntervalSec` | `60` | How often to poll, 15–3600 seconds. Drops to 30 s while the panel is open and something is running. |
 | `pollInBackground` | `true` | Poll while the panel is closed, so the running dot stays current. With `false` it only refreshes when you open it. |
 | `showRemaining` | `false` | Show the soonest finishing time (e.g. `32m`) next to the icon. Horizontal bars only. |
-| `cliPath` | `"~/.local/bin/smartthings"` | Absolute path (or `~/...`) to the SmartThings CLI executable. Bare `$PATH` names and `..` segments are rejected. |
+| `cliPath` | `"~/.local/bin/smartthings"` | Absolute path (or `~/...`) to the SmartThings CLI executable. Bare `$PATH` names, `..` segments, and locations modifiable by other accounts are rejected. |
 | `cliSha256` | `""` | Optional 64-hex SHA-256 digest for a custom source-built CLI. Leave empty to enforce the pinned `3.0.1` release digests. |
 
 ## What it runs & Security Model
 
-Each refresh runs two direct-argv processes with no shell and `stdinEnabled: false`:
+Each refresh runs a single direct-argv process with no shell and
+`stdinEnabled: false`:
 
-1. `/usr/bin/sha256sum -- <resolved cliPath>` verifies the executable's SHA-256
-   before every launch against the pinned `3.0.1` release digests (or
-   `cliSha256`), with a 10 s timeout and live streaming caps of 1 KiB stdout
-   and 4 KiB stderr. If the path is invalid, missing, or the digest does not
-   match, the plugin fails closed and never runs the CLI.
-2. `<resolved cliPath> devices --status --health --json` polls SmartThings with
-   `DISPLAY`, `WAYLAND_DISPLAY`, and `BROWSER` cleared (`NO_COLOR=1`) so an
-   expired login cannot open a browser window from a background poll. Both
-   `stdout` (4 MiB cap) and `stderr` (16 KiB cap) are enforced incrementally
-   while reading; exceeding either limit or the 45 s watchdog immediately kills
-   the process with `SIGKILL` and fails closed.
+```text
+/usr/bin/python3 -I -B verify_exec.py <resolved cliPath> <allowed sha256 list>
+```
+
+1. **Zero-TOCTOU single-open verification & execution**: `verify_exec.py` walks
+   every path component from `/` to `<resolved cliPath>` using `openat` with
+   `O_NOFOLLOW`, rejecting any directory, symlink, or file owned by another
+   non-root account or writable by group/others (`mode & 0o022 != 0`), as well
+   as non-regular or setuid/setgid files. It hashes the **exact open file
+   descriptor** with SHA-256, compares it in constant time against the pinned
+   `3.0.1` release digests (or `cliSha256`), clears `DISPLAY`,
+   `WAYLAND_DISPLAY`, and `BROWSER` (`NO_COLOR=1`), and replaces itself in
+   place via `os.execve(fd, [canonical_path, "devices", "--status", "--health", "--json"], env)`.
+   Verification and execution therefore always refer to the exact same file
+   descriptor, and no other account can swap the binary or any parent path.
+2. **Live streaming output bounds & watchdog**: Both `stdout` (4 MiB cap) and
+   `stderr` (16 KiB cap) are enforced incrementally while reading (`waitForEnd:
+   false`). Exceeding either limit or the 45 s watchdog immediately kills the
+   process with `SIGKILL` and fails closed.
 
 Raw CLI `stderr` is never displayed in the UI or over IPC; failures map to
 fixed translated messages. All remote strings are stripped of control,
