@@ -42,10 +42,14 @@
   "job.delayWash": "Delayed start",
   "job.finish": "Finishing",
   "job.finished": "Finished",
-  "error.missing": "SmartThings CLI not found. Install it with: npm install -g @smartthings/cli (or set cliPath).",
-  "error.auth": "Not logged in. Run “smartthings devices” in a terminal to log in.",
+  "error.missing": "SmartThings CLI 3.0.1 not found at cliPath. Follow the manual setup in README.md.",
+  "error.badPath": "Invalid cliPath. Set an absolute path or ~/.local/bin/smartthings.",
+  "error.badSha256": "Invalid cliSha256. Use a 64-character hex SHA-256 digest or leave it empty.",
+  "error.unverified": "SmartThings CLI failed SHA-256 verification. Install pinned release 3.0.1 or set cliSha256.",
+  "error.overflow": "SmartThings CLI output exceeded the safety limit and was stopped.",
+  "error.auth": "Not logged in. Run “~/.local/bin/smartthings devices” in a terminal to log in.",
   "error.failed": "Couldn't reach SmartThings. Showing the last known status.",
   "error.parse": "Unexpected response from the SmartThings CLI.",
-  "error.timeout": "The SmartThings CLI didn't answer in time. If your login expired, run “smartthings devices” in a terminal.",
+  "error.timeout": "The SmartThings CLI didn't answer in time. If your login expired, run “~/.local/bin/smartthings devices” in a terminal.",
   "job.dishwasher.wash": "Washing"
 }

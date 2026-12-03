@@ -22,7 +22,8 @@
       "refreshIntervalSec": 60,
       "pollInBackground": true,
       "showRemaining": false,
-      "cliPath": "smartthings"
+      "cliPath": "~/.local/bin/smartthings",
+      "cliSha256": ""
     },
     "schema": [
       {
@@ -49,8 +50,14 @@
       {
         "key": "cliPath",
         "type": "string",
-        "label": "SmartThings CLI command",
-        "defaultValue": "smartthings"
+        "label": "SmartThings CLI path (absolute path or ~/...)",
+        "defaultValue": "~/.local/bin/smartthings"
+      },
+      {
+        "key": "cliSha256",
+        "type": "string",
+        "label": "Custom CLI SHA-256 (empty = pinned 3.0.1 release)",
+        "defaultValue": ""
       }
     ]
   }

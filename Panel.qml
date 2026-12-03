@@ -56,14 +56,17 @@ Panel {
   }
 
   function stateText(device) {
-    return strings.t("state." + device.state, Model.humanize(device.state))
+    var fallback = Model.humanize(device.state)
+    return Model.isSafeKey(device.state) ? strings.t("state." + device.state, fallback) : fallback
   }
 
   function jobText(device) {
     if (!device.job) return stateText(device)
+    var fallback = Model.humanize(device.job)
+    if (!Model.isSafeKey(device.job)) return fallback
     // A kind-specific wording wins, so a dishwasher's "wash" can differ from a washer's.
-    var generic = strings.t("job." + device.job, Model.humanize(device.job))
-    return strings.t("job." + device.kind + "." + device.job, generic)
+    var generic = strings.t("job." + device.job, fallback)
+    return Model.isSafeKey(device.kind) ? strings.t("job." + device.kind + "." + device.job, generic) : generic
   }
 
   function tempText(t) {
@@ -105,9 +108,8 @@ Panel {
 
   readonly property string errorText: {
     if (st.error === "") return ""
-    var message = strings.t("error." + st.error, "")
-    if (message === "") return st.errorDetail
-    return st.error === "failed" && st.errorDetail !== "" ? message + "\n" + st.errorDetail : message
+    var fallback = strings.t("error.failed")
+    return Model.isSafeKey(st.error) ? strings.t("error." + st.error, fallback) : fallback
   }
 
   implicitWidth: button.implicitWidth

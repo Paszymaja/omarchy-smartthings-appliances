@@ -5,9 +5,24 @@
 // same file runs under `node --test` (see tests/model.test.mjs).
 
 var MAX_DEVICES = 50
+var MAX_COMPONENTS = 32
+var MAX_CAPABILITIES = 128
+var MAX_STDOUT_BYTES = 4 * 1024 * 1024
 var MAX_LABEL = 64
 var MAX_JOB = 32
 var MAX_CYCLE_MIN = 24 * 60
+var MIN_TEMP = -100
+var MAX_TEMP = 600
+
+// Pinned SmartThings CLI release (@smartthings/cli@3.0.1, built from commit
+// 27581cf266026bfa3dc6fd2ef0fe40db13a875e8 by .github/workflows/cd.yaml).
+var CLI_VERSION = "3.0.1"
+var CLI_COMMIT = "27581cf266026bfa3dc6fd2ef0fe40db13a875e8"
+var CLI_DEFAULT_PATH = "~/.local/bin/smartthings"
+var CLI_BINARY_SHA256 = {
+  "linux-x64": "be0dd9fb09a56e205d605654ea1441d67d88d975fd15643252cda5f715451de7",
+  "linux-arm64": "a8c3d33e5f6e8ee1ac053bc917c02d2ff0fb292f6a8a7b78797faf623adc4f15"
+}
 
 var GLYPHS = {
   washer: "\u{f072a}",      // md-washing_machine
@@ -41,37 +56,126 @@ var APPLIANCES = {
   }
 }
 
+function hasOwn(obj, key) {
+  return !!obj && typeof obj === "object" && Object.prototype.hasOwnProperty.call(obj, key)
+}
+
 function cleanText(value, max) {
+  var limit = typeof max === "number" && max > 0 ? max : MAX_LABEL
   var s = String(value === undefined || value === null ? "" : value)
-  // Every sink is PlainText, so markup is harmless; strip control, zero-width
-  // and bidi-override characters that could reorder or hide text, and bound it.
-  s = s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, "").trim()
-  return s.length > max ? s.slice(0, max - 1) + "…" : s
+  // Strip control, soft-hyphen, zero-width, bidi-override, interlinear format
+  // characters and angle brackets so remote strings stay inert even if ever
+  // routed through a shared UI component without Text.PlainText.
+  s = s.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb<>]/g, "").trim()
+  if (s.length <= limit) return s
+  return limit === 1 ? "…" : s.slice(0, limit - 1) + "…"
+}
+
+function isSafeKey(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(value)
+}
+
+function hasPathControlChars(s) {
+  return /[\u0000-\u001f\u007f]/.test(s)
+}
+
+function normalizeAbsoluteFilePath(path) {
+  if (typeof path !== "string" || path.length === 0 || path.length > 4096) return ""
+  if (hasPathControlChars(path)) return ""
+  if (path.charAt(0) !== "/" || path.charAt(path.length - 1) === "/") return ""
+  var rawParts = path.split("/")
+  var parts = []
+  for (var i = 0; i < rawParts.length; i++) {
+    var seg = rawParts[i]
+    if (seg === "" || seg === ".") continue
+    if (seg === "..") return ""
+    parts.push(seg)
+  }
+  return parts.length > 0 ? "/" + parts.join("/") : ""
+}
+
+// Resolves cliPath to a normalized absolute file path. Rejects bare command
+// names (no $PATH lookup), relative paths, ".." traversal and control chars.
+function resolveCliPath(rawPath, homeDir) {
+  var s = String(rawPath === undefined || rawPath === null ? "" : rawPath).trim()
+  if (s === "" || hasPathControlChars(s) || s.charAt(0) === "-") {
+    return { path: "", error: "badPath" }
+  }
+  if (s.indexOf("~/") === 0) {
+    var home = String(homeDir === undefined || homeDir === null ? "" : homeDir).trim()
+    if (home === "" || home.charAt(0) !== "/" || hasPathControlChars(home)) {
+      return { path: "", error: "badPath" }
+    }
+    var homeParts = home.split("/")
+    for (var i = 0; i < homeParts.length; i++) {
+      if (homeParts[i] === "..") return { path: "", error: "badPath" }
+    }
+    s = home.replace(/\/+$/, "") + s.slice(1)
+  }
+  var normalized = normalizeAbsoluteFilePath(s)
+  if (normalized === "") return { path: "", error: "badPath" }
+  return { path: normalized, error: "" }
+}
+
+function allowedCliDigests(customSha256) {
+  var s = String(customSha256 === undefined || customSha256 === null ? "" : customSha256).trim()
+  if (s === "") {
+    return {
+      digests: [CLI_BINARY_SHA256["linux-x64"], CLI_BINARY_SHA256["linux-arm64"]],
+      error: ""
+    }
+  }
+  if (!/^[0-9a-f]{64}$/i.test(s)) {
+    return { digests: [], error: "badSha256" }
+  }
+  return { digests: [s.toLowerCase()], error: "" }
+}
+
+function parseSha256Output(raw) {
+  if (typeof raw !== "string") return ""
+  var line = raw.split(/\r?\n/)[0] || ""
+  var m = /^\\?([0-9a-f]{64}) [ *]/i.exec(line)
+  return m ? m[1].toLowerCase() : ""
+}
+
+function verifySha256(raw, allowedDigests) {
+  if (!Array.isArray(allowedDigests) || allowedDigests.length === 0) return false
+  var digest = parseSha256Output(raw)
+  if (digest === "") return false
+  for (var i = 0; i < allowedDigests.length; i++) {
+    if (allowedDigests[i] === digest) return true
+  }
+  return false
 }
 
 function findComponent(device, id) {
   var comps = device && Array.isArray(device.components) ? device.components : []
-  for (var i = 0; i < comps.length; i++) if (comps[i] && comps[i].id === id) return comps[i]
+  var limit = Math.min(comps.length, MAX_COMPONENTS)
+  for (var i = 0; i < limit; i++) if (comps[i] && comps[i].id === id) return comps[i]
   return null
 }
 
 function attr(device, componentId, capId, name) {
   var comp = findComponent(device, componentId)
   if (!comp || !Array.isArray(comp.capabilities)) return undefined
-  for (var i = 0; i < comp.capabilities.length; i++) {
+  var limit = Math.min(comp.capabilities.length, MAX_CAPABILITIES)
+  for (var i = 0; i < limit; i++) {
     var cap = comp.capabilities[i]
-    if (!cap || cap.id !== capId || !cap.status) continue
+    if (!cap || cap.id !== capId || !cap.status || typeof cap.status !== "object") continue
+    if (!hasOwn(cap.status, name)) return undefined
     var a = cap.status[name]
-    return a && a.value !== null ? a.value : undefined
+    return a && typeof a === "object" && a.value !== null ? a.value : undefined
   }
   return undefined
 }
 
 function hasCap(device, capId) {
   var comps = device && Array.isArray(device.components) ? device.components : []
-  for (var i = 0; i < comps.length; i++) {
+  var compLimit = Math.min(comps.length, MAX_COMPONENTS)
+  for (var i = 0; i < compLimit; i++) {
     var caps = comps[i] && Array.isArray(comps[i].capabilities) ? comps[i].capabilities : []
-    for (var j = 0; j < caps.length; j++) if (caps[j] && caps[j].id === capId) return true
+    var capLimit = Math.min(caps.length, MAX_CAPABILITIES)
+    for (var j = 0; j < capLimit; j++) if (caps[j] && caps[j].id === capId) return true
   }
   return false
 }
@@ -95,7 +199,9 @@ function deviceKind(device) {
 }
 
 function finiteNumber(value) {
-  var n = typeof value === "number" ? value : parseFloat(value)
+  if (typeof value === "number") return isFinite(value) ? value : null
+  if (typeof value !== "string" || value.length > 32) return null
+  var n = parseFloat(value)
   return isFinite(n) ? n : null
 }
 
@@ -141,13 +247,14 @@ function applianceState(device, kind) {
 
 function temperature(device, componentId) {
   var value = finiteNumber(attr(device, componentId, "temperatureMeasurement", "temperature"))
-  if (value === null) return null
+  if (value === null || value < MIN_TEMP || value > MAX_TEMP) return null
   var comp = findComponent(device, componentId)
   var unit = "C"
-  if (comp) {
-    for (var i = 0; i < comp.capabilities.length; i++) {
+  if (comp && Array.isArray(comp.capabilities)) {
+    var limit = Math.min(comp.capabilities.length, MAX_CAPABILITIES)
+    for (var i = 0; i < limit; i++) {
       var cap = comp.capabilities[i]
-      if (cap && cap.id === "temperatureMeasurement" && cap.status && cap.status.temperature) {
+      if (cap && cap.id === "temperatureMeasurement" && cap.status && hasOwn(cap.status, "temperature") && cap.status.temperature) {
         unit = cap.status.temperature.unit === "F" ? "F" : "C"
       }
     }
@@ -162,7 +269,7 @@ function normalizeDevice(device, polledAtMs) {
     id: cleanText(device && device.deviceId, 64),
     label: cleanText(device && (device.label || device.name), MAX_LABEL) || "Device",
     kind: kind,
-    glyph: GLYPHS[kind] || GLYPHS.other,
+    glyph: hasOwn(GLYPHS, kind) ? GLYPHS[kind] : GLYPHS.other,
     online: health !== "OFFLINE",
     state: "idle",
     active: false,
@@ -175,9 +282,14 @@ function normalizeDevice(device, polledAtMs) {
     polledAtMs: isFinite(polledAtMs) ? polledAtMs : Date.now()
   }
 
-  if (APPLIANCES[kind]) {
+  if (hasOwn(APPLIANCES, kind)) {
     var s = applianceState(device, kind)
-    for (var k in s) record[k] = s[k]
+    record.state = s.state
+    record.active = s.active
+    record.job = s.job
+    record.progress = s.progress
+    record.remainingMin = s.remainingMin
+    record.completionMs = s.completionMs
   } else if (kind === "fridge") {
     var zones = ["cooler", "freezer"]
     for (var i = 0; i < zones.length; i++) {
@@ -210,9 +322,12 @@ function normalizeDevice(device, polledAtMs) {
 
 // Raw CLI stdout -> { devices: [...], error: "" }.
 function parseDevices(raw, polledAtMs) {
+  if (typeof raw !== "string" || raw.length > MAX_STDOUT_BYTES) {
+    return { devices: [], error: "parse" }
+  }
   var data
   try {
-    data = JSON.parse(String(raw || ""))
+    data = JSON.parse(raw)
   } catch (e) {
     return { devices: [], error: "parse" }
   }
@@ -276,14 +391,18 @@ function activeDevices(devices) {
 }
 
 function humanize(key) {
-  var s = String(key || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase()
+  var s = cleanText(key, MAX_JOB).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase()
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
+    CLI_VERSION: CLI_VERSION, CLI_COMMIT: CLI_COMMIT, CLI_DEFAULT_PATH: CLI_DEFAULT_PATH,
+    CLI_BINARY_SHA256: CLI_BINARY_SHA256, MAX_STDOUT_BYTES: MAX_STDOUT_BYTES,
     parseDevices: parseDevices, normalizeDevice: normalizeDevice, remainingMinutes: remainingMinutes,
     finishMs: finishMs, nextFinish: nextFinish, sortDevices: sortDevices, activeDevices: activeDevices,
-    humanize: humanize, cleanText: cleanText
+    humanize: humanize, cleanText: cleanText, isSafeKey: isSafeKey,
+    resolveCliPath: resolveCliPath, allowedCliDigests: allowedCliDigests,
+    parseSha256Output: parseSha256Output, verifySha256: verifySha256
   }
 }
