@@ -39,11 +39,9 @@ any CLI binary that fails SHA-256 verification.
 | `linux-x64` | `smartthings-linux-x64.tgz` | `0d5d870f161e07cf04767681c37d5738404bf50a22ea79643744037218d36cae` | `be0dd9fb09a56e205d605654ea1441d67d88d975fd15643252cda5f715451de7` |
 | `linux-arm64` | `smartthings-linux-arm64.tgz` | `57623f90485ceacb7b7ff7c665846bc7b51223aaac2e5374821d58715b2be153` | `a8c3d33e5f6e8ee1ac053bc917c02d2ff0fb292f6a8a7b78797faf623adc4f15` |
 
-### Step 1: Install and verify SmartThings CLI `3.0.1`
+### Step 1: Install and verify the SmartThings CLI `3.0.1` standalone binary
 
-#### Option A: Official standalone Linux binary (recommended, no Node.js required)
-
-For `x86_64` (`linux-x64`):
+No Node.js installation is required. For `x86_64` (`linux-x64`):
 
 ```bash
 tmpdir=$(mktemp -d)
@@ -62,26 +60,6 @@ rm -rf "$tmpdir"
 
 For `aarch64` (`linux-arm64`), substitute `smartthings-linux-arm64.tgz` and the
 `linux-arm64` archive and binary SHA-256 digests from the table above.
-
-#### Option B: Build from the pinned source commit
-
-If you prefer local source-to-binary compilation instead of the prebuilt
-standalone binary (requires Node.js `>= 24.22.1`):
-
-```bash
-git clone https://github.com/SmartThingsCommunity/smartthings-cli.git \
-  && cd smartthings-cli \
-  && git checkout --detach 27581cf266026bfa3dc6fd2ef0fe40db13a875e8 \
-  && npm ci \
-  && npm run build \
-  && npm run package
-```
-
-Then install the packaged standalone binary (for example
-`dist_bin/linux-x64/smartthings`) into a user-owned, non-group/world-writable
-directory such as `~/.local/bin/smartthings`, compute its digest with
-`sha256sum ~/.local/bin/smartthings`, and set `cliSha256` (and `cliPath` if
-stored elsewhere) in widget settings.
 
 ### Step 2: Log in once manually
 
@@ -126,7 +104,7 @@ shell's widget settings:
 | `pollInBackground` | `true` | Poll while the panel is closed, so the running dot stays current. With `false` it only refreshes when you open it. |
 | `showRemaining` | `false` | Show the soonest finishing time (e.g. `32m`) next to the icon. Horizontal bars only. |
 | `cliPath` | `"~/.local/bin/smartthings"` | Absolute path (or `~/...`) to the SmartThings CLI executable. Bare `$PATH` names, `..` segments, and locations modifiable by other accounts are rejected. |
-| `cliSha256` | `""` | Optional 64-hex SHA-256 digest for a custom source-built CLI. Leave empty to enforce the pinned `3.0.1` release digests. |
+| `cliSha256` | `""` | Optional 64-hex SHA-256 digest override for an independently verified binary. Leave empty to enforce the pinned `3.0.1` release digests. |
 
 ## What it runs & Security Model
 
