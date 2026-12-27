@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.paszymaja.smartthings-appliances",
   "name": "SmartThings Appliances",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "author": "Paszymaja",
   "license": "MIT",
-  "description": "SmartThings at a glance: which appliances are running, what phase they are in and when they finish.",
+  "description": "Samsung appliances at a glance via LocalThings (direct LAN or Home Assistant) or SmartThings CLI: running cycles, phases, time left, and temperatures.",
   "kinds": [
     "bar-widget"
   ],
@@ -14,18 +14,39 @@
   },
   "barWidget": {
     "displayName": "SmartThings Appliances",
-    "description": "Washer, dryer, dishwasher and fridge status from the SmartThings CLI, with time remaining for running cycles.",
+    "description": "Washer, dryer, dishwasher and fridge status via LocalThings (direct LAN or Home Assistant) or the SmartThings CLI, with time remaining for running cycles.",
     "category": "Status",
     "allowMultiple": false,
     "defaultSection": "right",
     "defaults": {
+      "source": "smartthings",
       "refreshIntervalSec": 60,
       "pollInBackground": true,
       "showRemaining": false,
+      "localHosts": "",
+      "localDevicesFile": "~/.config/omarchy-smartthings-appliances/devices.json",
+      "localCertPath": "~/.config/omarchy-smartthings-appliances/certs/client_fullchain.pem",
+      "localKeyPath": "~/.config/omarchy-smartthings-appliances/certs/client.key",
+      "localVenvPath": "~/.local/share/omarchy-smartthings-appliances/venv",
+      "haUrl": "http://homeassistant.local:8123",
+      "haTokenFile": "~/.config/omarchy-smartthings-appliances/ha_token",
+      "haIntegration": "localthings",
       "cliPath": "~/.local/bin/smartthings",
       "cliSha256": ""
     },
     "schema": [
+      {
+        "key": "source",
+        "type": "enum",
+        "label": "Data source",
+        "options": [
+          "localthings",
+          "homeassistant",
+          "smartthings"
+        ],
+        "defaultValue": "smartthings",
+        "description": "Use localthings (direct LAN via smartthings-local) or homeassistant (Home Assistant with LocalThings) to avoid Samsung's paid SmartThings cloud API, or smartthings for the SmartThings CLI."
+      },
       {
         "key": "refreshIntervalSec",
         "type": "integer",
@@ -46,6 +67,54 @@
         "type": "boolean",
         "label": "Show the soonest finishing time next to the icon",
         "defaultValue": false
+      },
+      {
+        "key": "localHosts",
+        "type": "string",
+        "label": "LocalThings appliance hosts (comma-separated IP or Label=IP[:port])",
+        "defaultValue": ""
+      },
+      {
+        "key": "localDevicesFile",
+        "type": "string",
+        "label": "LocalThings devices JSON file (optional, absolute path or ~/...)",
+        "defaultValue": "~/.config/omarchy-smartthings-appliances/devices.json"
+      },
+      {
+        "key": "localCertPath",
+        "type": "string",
+        "label": "LocalThings client certificate path (PEM)",
+        "defaultValue": "~/.config/omarchy-smartthings-appliances/certs/client_fullchain.pem"
+      },
+      {
+        "key": "localKeyPath",
+        "type": "string",
+        "label": "LocalThings client private key path (mode 0600)",
+        "defaultValue": "~/.config/omarchy-smartthings-appliances/certs/client.key"
+      },
+      {
+        "key": "localVenvPath",
+        "type": "string",
+        "label": "LocalThings Python virtualenv directory (smartthings-local)",
+        "defaultValue": "~/.local/share/omarchy-smartthings-appliances/venv"
+      },
+      {
+        "key": "haUrl",
+        "type": "string",
+        "label": "Home Assistant base URL (for homeassistant source)",
+        "defaultValue": "http://homeassistant.local:8123"
+      },
+      {
+        "key": "haTokenFile",
+        "type": "string",
+        "label": "Home Assistant token file (mode 0600, absolute path or ~/...)",
+        "defaultValue": "~/.config/omarchy-smartthings-appliances/ha_token"
+      },
+      {
+        "key": "haIntegration",
+        "type": "string",
+        "label": "Home Assistant integration slug",
+        "defaultValue": "localthings"
       },
       {
         "key": "cliPath",

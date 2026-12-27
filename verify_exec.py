@@ -2,6 +2,7 @@
 """Verify CLI path ownership, permissions and SHA-256 on one open fd, then fexecve."""
 
 import errno
+import fcntl
 import hashlib
 import hmac
 import os
@@ -99,7 +100,9 @@ def open_verified_fd(path: str, my_uid: int, my_gid: int) -> tuple[int, str]:
 
             is_last = len(queue) == 0
             flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
-            if not is_last:
+            if is_last:
+                flags |= os.O_NONBLOCK
+            else:
                 flags |= os.O_DIRECTORY
 
             try:
@@ -218,6 +221,8 @@ def main() -> None:
             fail("unverified")
 
         os.lseek(fd, 0, os.SEEK_SET)
+        fl = fcntl.fcntl(fd, fcntl.F_GETFL)
+        fcntl.fcntl(fd, fcntl.F_SETFL, fl & ~os.O_NONBLOCK)
         # Linux requires the script fd to survive exec when executing a #!
         # interpreter via fexecve; ELF binaries keep O_CLOEXEC.
         if is_script:
