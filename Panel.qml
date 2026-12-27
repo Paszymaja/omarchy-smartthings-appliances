@@ -76,8 +76,8 @@ Panel {
   function deviceValue(device) {
     if (!device.online) return stateText(device)
     if (device.temps.length > 0) {
-      var parts = []
-      for (var i = 0; i < device.temps.length; i++) parts.push(root.tempText(device.temps[i]))
+      const parts = []
+      for (let i = 0; i < device.temps.length; i++) parts.push(root.tempText(device.temps[i]))
       return parts.join(" · ")
     }
     return stateText(device)
@@ -86,8 +86,8 @@ Panel {
   function deviceDetail(device) {
     if (!device.online) return ""
     if (device.temps.length > 1) {
-      var names = []
-      for (var i = 0; i < device.temps.length; i++) {
+      const names = []
+      for (let i = 0; i < device.temps.length; i++) {
         names.push(strings.t("zone." + device.temps[i].zone, Model.humanize(device.temps[i].zone)))
       }
       return names.join(" · ")
@@ -98,8 +98,8 @@ Panel {
   readonly property string heroMeta: {
     if (!st.loaded && st.error === "") return strings.t("loading")
     if (st.anyActive) {
-      var s = strings.tn("summary.running", st.activeDevices.length).arg(Commons.I18n.formatNumber(st.activeDevices.length))
-      var fin = Model.nextFinish(st.activeDevices, st.nowMs)
+      const s = strings.tn("summary.running", st.activeDevices.length).arg(Commons.I18n.formatNumber(st.activeDevices.length))
+      const fin = Model.nextFinish(st.activeDevices, st.nowMs)
       return fin ? strings.t("summary.runningUntil").arg(s).arg(root.clockTime(fin)) : s
     }
     if (st.loaded) return strings.t("summary.idle")
@@ -183,7 +183,7 @@ Panel {
       implicitHeight: column.implicitHeight
       onMoveRequested: function(dx, dy) {
         if (dy !== 0 && panelFlick.interactive) {
-          var maxY = Math.max(0, panelFlick.contentHeight - panelFlick.height)
+          const maxY = Math.max(0, panelFlick.contentHeight - panelFlick.height)
           panelFlick.contentY = Math.max(0, Math.min(maxY, panelFlick.contentY + dy * Style.space(48)))
         }
       }
@@ -210,7 +210,7 @@ Panel {
           PanelHero {
             id: hero
             width: parent.width
-            title: strings.t("title")
+            title: st.activeSource === "smartthings" ? strings.t("title") : strings.t("title.local")
             meta: root.heroMeta
             foreground: root.foreground
             fontFamily: root.fontFamily
